@@ -1,0 +1,49 @@
+name: Build The Forest App (standalone)
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_repo:
+        description: "Winlator source repo (git URL)"
+        default: "https://github.com/brunodev85/winlator-app"
+      app_name:
+        description: "App name shown on the phone"
+        default: "The Forest"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Fetch emulator source
+        run: |
+          git lfs install
+          git clone --depth 1 "${{ inputs.source_repo }}" src
+          cd src
+          git submodule update --init --recursive || true
+          git lfs pull || true
+
+      - name: Rename app label
+        working-directory: src
+        run: |
+          f=$(grep -rl 'name="app_name"' --include=strings.xml app/src/main/res/values | head -n1)
+          sed -i -E 's#(<string name="app_name">)[^<]*(</string>)#\1${{ inputs.app_name }}\2#' "$f"
+
+      - name: Accept SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
+
+      - name: Build APK
+        working-directory: src
+        run: |
+          chmod +x ./gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TheForest-App
+          path: src/app/build/outputs/apk/debug/*.apk
+          
